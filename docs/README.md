@@ -216,7 +216,10 @@ shigoto:
 Special import is `logger` that use the Shigoto [logger](https://godoc.org/github.com/mdouchement/logger#Logger).
 
 - Supports global/local templating variables as source.
-- Supports host/global/local envrironment variables as source.
+- Supports host/global/local environment variables as source.
+- In Tengo scripts, `os.getenv` checks the task's `environment` first, then the
+  file's global `environment`, then the host. An explicitly empty value overrides
+  the host value. This also applies to scripts run through `shigoto.eval`.
 
 ```yml
 variables:
@@ -226,6 +229,9 @@ variables:
       "string 1",
       "string 2"
     ]
+
+environment:
+  REGION: eu
 
 shigoto:
   baito_tengo:
@@ -239,6 +245,8 @@ shigoto:
       # Declare Tengo source code directly.
       - tengo: |
           fmt := import("fmt")
+          os := import("os")
+          fmt.println(os.getenv("REGION"))
 
           list := {{.TENGO_LIST}}
           for v in list {

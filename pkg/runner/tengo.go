@@ -3,6 +3,7 @@ package runner
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"time"
@@ -34,8 +35,7 @@ func (r *tengo) Run() {
 	logger.Info("Running tengo script")
 
 	// Load modules
-	modules := stdlib.GetModuleMap(stdlib.AllModuleNames()...)
-	tengolib.MergeModule(modules, tengolib.AllModuleNames()...)
+	modules := tengoModules(r.ctx.Environment())
 	modules.AddBuiltinModule("shigoto", map[string]tengopkg.Object{
 		"logger": withlogger(logger),
 	})
@@ -51,6 +51,30 @@ func (r *tengo) Run() {
 	}
 
 	logger.WithField("elapsed_time", time.Since(start)).Info("finished")
+}
+
+func tengoModules(env map[string]string) *tengopkg.ModuleMap {
+	modules := stdlib.GetModuleMap(stdlib.AllModuleNames()...)
+
+	// Tengo shares the standard library's attribute maps. Copy them before
+	// merging LDT extensions or installing a job-specific function.
+	for name, attrs := range stdlib.BuiltinModules {
+		if name == "os" || tengolib.BuiltinModules[name] != nil {
+			modules.AddBuiltinModule(name, maps.Clone(attrs))
+		}
+	}
+	tengolib.MergeModule(modules, tengolib.AllModuleNames()...)
+
+	modules.GetBuiltinModule("os").Attrs["getenv"] = &tengopkg.UserFunction{
+		Name: "getenv",
+		Value: stdlib.FuncASRS(func(key string) string {
+			if value, ok := env[key]; ok {
+				return value
+			}
+			return os.Getenv(key)
+		}),
+	}
+	return modules
 }
 
 func init() {
