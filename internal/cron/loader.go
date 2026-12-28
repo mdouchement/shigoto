@@ -16,32 +16,45 @@ func Load(workdir string, pool *Pool, log logger.Logger) error {
 		return err
 	}
 
+	loaded := make(map[string]*shigoto.Shigoto, len(filenames))
+	ordered := make([]*shigoto.Shigoto, 0, len(filenames))
 	for _, filename := range filenames {
-		shigoto, err := shigoto.Load(filename)
+		s, err := shigoto.Load(filename)
 		if err != nil {
 			return fmt.Errorf("%s: %w", filepath.Base(filename), err)
 		}
 
-		if len(shigoto.Baito) == 0 {
+		if len(s.Baito) == 0 {
 			continue
 		}
 
-		registred := pool.Get(shigoto.Name)
+		loaded[s.Name] = s
+		ordered = append(ordered, s)
+	}
+
+	for _, name := range pool.Names() {
+		if _, ok := loaded[name]; !ok {
+			pool.StopShigoto(name)
+		}
+	}
+
+	for _, s := range ordered {
+		registred := pool.Get(s.Name)
 		if registred == nil {
-			pool.Register(shigoto) // New Shigoto
-			pool.StartShigoto(shigoto.Name)
+			pool.Register(s) // New Shigoto
+			pool.StartShigoto(s.Name)
 			continue
 		}
 
-		if shigoto.Same(registred) {
+		if s.Same(registred) {
 			continue
 		}
 
 		// Reloading
 
-		pool.StopShigoto(shigoto.Name)
-		pool.Register(shigoto)
-		pool.StartShigoto(shigoto.Name)
+		pool.StopShigoto(s.Name)
+		pool.Register(s)
+		pool.StartShigoto(s.Name)
 	}
 
 	return nil

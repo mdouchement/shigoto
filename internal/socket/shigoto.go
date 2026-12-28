@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 )
 
 const (
@@ -18,6 +19,8 @@ const (
 // A Socket is used to send and receive signals through socket.
 type Socket struct {
 	socket string
+	mu     sync.Mutex
+	closed bool
 	close  func() error
 }
 
@@ -34,6 +37,8 @@ func (s *Socket) Request(event []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("could not dial the socket: %w", err)
 	}
+	defer c.Close()
+
 	_, err = c.Write(append([]byte(event), ControlCharacter))
 	if err != nil {
 		return nil, fmt.Errorf("could not request the event: %w", err)
@@ -53,7 +58,14 @@ func (s *Socket) Listen(handler func(event []byte) []byte) error {
 	if err != nil {
 		return fmt.Errorf("could not open socket: %w", err)
 	}
+
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return s.hide(ln.Close())
+	}
 	s.close = ln.Close
+	s.mu.Unlock()
 
 	for {
 		conn, err := ln.Accept()
@@ -67,16 +79,22 @@ func (s *Socket) Listen(handler func(event []byte) []byte) error {
 			payload := handler(event)
 			_, _ = conn.Write(append(payload, ControlCharacter))
 		}
+		_ = conn.Close()
 	}
 }
 
 // Close closes the listener if Listen as been called.
 func (s *Socket) Close() error {
-	if s.close == nil {
+	s.mu.Lock()
+	s.closed = true
+	closeFn := s.close
+	s.mu.Unlock()
+
+	if closeFn == nil {
 		return nil
 	}
 
-	return s.hide(s.close())
+	return s.hide(closeFn())
 }
 
 func (s *Socket) hide(err error) error {

@@ -58,6 +58,18 @@ func (p *Pool) Get(name string) *shigoto.Shigoto {
 	return p.shigoto[name]
 }
 
+// Names returns the names of all registered shigotos.
+func (p *Pool) Names() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	names := make([]string, 0, len(p.shigoto))
+	for name := range p.shigoto {
+		names = append(names, name)
+	}
+	return names
+}
+
 // Start start all schedulers.
 func (p *Pool) Start() {
 	p.mu.Lock()
@@ -92,12 +104,13 @@ func (p *Pool) StartShigoto(name string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.running[name] {
+	c, ok := p.cron[name]
+	if !ok || p.running[name] {
 		return
 	}
 
 	p.logger.Infof("Starting scheduler '%s' with %d jobs", name, len(p.shigoto[name].Baito))
-	p.cron[name].Start()
+	c.Start()
 	p.running[name] = true
 }
 
@@ -106,8 +119,13 @@ func (p *Pool) StopShigoto(name string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	c, ok := p.cron[name]
+	if !ok {
+		return
+	}
+
 	p.logger.Infof("Shuting down the scheduler '%s'...", name)
-	<-p.cron[name].Stop().Done() // Wait for the termination of the tasks.
+	<-c.Stop().Done() // Wait for the termination of the tasks.
 
 	delete(p.shigoto, name)
 	delete(p.cron, name)
