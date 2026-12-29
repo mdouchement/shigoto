@@ -27,6 +27,9 @@ force_color = true
 force_formating = true
 ```
 
+On Unix, send `SIGHUP` to the running daemon to reload job YAML files, just like
+`shigoto reload`. Restart the daemon to change its TOML settings.
+
 ## Systemd
 
 `/lib/systemd/system/shigoto.service`

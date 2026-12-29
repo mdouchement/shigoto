@@ -3,12 +3,12 @@ package daemon
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"syscall"
 
 	"github.com/knadh/koanf/parsers/toml"
 	"github.com/knadh/koanf/providers/file"
@@ -59,49 +59,64 @@ var (
 			log := logger.WrapSlog(l)
 			pool := cron.New(log)
 
-			//
-			//
+			ctx, cancel := signal.NotifyContext(c.Context(), os.Interrupt)
+			defer cancel()
+			hup := make(chan os.Signal, 1)
+			signal.Notify(hup, syscall.SIGHUP)
+			defer signal.Stop(hup)
 
-			sock := socket.New(konf.String("socket"))
-			defer sock.Close()
-
-			go func() {
-				err := sock.Listen(func(event []byte) []byte {
-					if bytes.Equal(event, socket.SignalReload) {
-						log.Info("Reloading daemon")
-
-						err := cron.Load(filepath.Join(konf.String("directory")), pool, log)
-						if err != nil {
-							log.WithError(err).Error("Fail to reloading")
-							return []byte(err.Error())
-						}
-
-						log.Info("Reloaded")
-						return []byte("OK")
-					}
-					return []byte("Unsupported signal")
-				})
-				if err != nil {
-					fmt.Println(err)
-					os.Exit(1)
-				}
-			}()
-
-			//
-			//
-
-			err := cron.Load(filepath.Join(konf.String("directory")), pool, log)
-			if err != nil {
+			directory := filepath.Join(konf.String("directory"))
+			if err := cron.Load(directory, pool, log); err != nil {
 				return err
 			}
 			pool.Start()
 			defer pool.Stop()
 
-			ctx, cancel := signal.NotifyContext(c.Context(), os.Interrupt)
-			defer cancel()
-			<-ctx.Done()
+			reload := func() []byte {
+				log.Info("Reloading daemon")
+				if err := cron.Load(directory, pool, log); err != nil {
+					log.WithError(err).Error("Failed to reload")
+					return []byte(err.Error())
+				}
+				log.Info("Reloaded")
+				return []byte("OK")
+			}
 
-			return nil
+			sock := socket.New(konf.String("socket"))
+			if err := sock.Listen(); err != nil {
+				return err
+			}
+			defer sock.Close()
+			requests := make(chan chan []byte)
+			listenErr := make(chan error, 1)
+			go func() {
+				listenErr <- sock.Serve(func(event []byte) []byte {
+					if !bytes.Equal(event, socket.SignalReload) {
+						return []byte("Unsupported signal")
+					}
+					reply := make(chan []byte)
+					select {
+					case requests <- reply:
+						return <-reply
+					case <-ctx.Done():
+						return []byte("Daemon stopping")
+					}
+				})
+			}()
+
+			// Handle both reload paths in order so they cannot modify the pool concurrently.
+			for {
+				select {
+				case <-ctx.Done():
+					return nil
+				case err := <-listenErr:
+					return err
+				case <-hup:
+					reload()
+				case reply := <-requests:
+					reply <- reload()
+				}
+			}
 		},
 	}
 
