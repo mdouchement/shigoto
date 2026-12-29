@@ -17,8 +17,8 @@ const (
 
 // A Socket is used to send and receive signals through socket.
 type Socket struct {
-	socket string
-	close  func() error
+	socket   string
+	listener *net.UnixListener
 }
 
 // New returns a new Socket.
@@ -47,16 +47,20 @@ func (s *Socket) Request(event []byte) ([]byte, error) {
 	return bytes.Trim(payload, ControlCharacterString), nil
 }
 
-// Listen opens the socket and wait for incoming events.
-func (s *Socket) Listen(handler func(event []byte) []byte) error {
+// Listen opens the control socket.
+func (s *Socket) Listen() error {
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: s.socket, Net: "unix"})
 	if err != nil {
 		return fmt.Errorf("could not open socket: %w", err)
 	}
-	s.close = ln.Close
+	s.listener = ln
+	return nil
+}
 
+// Serve handles incoming events until the listener is closed.
+func (s *Socket) Serve(handler func(event []byte) []byte) error {
 	for {
-		conn, err := ln.Accept()
+		conn, err := s.listener.Accept()
 		if err != nil {
 			return s.hide(err)
 		}
@@ -72,11 +76,11 @@ func (s *Socket) Listen(handler func(event []byte) []byte) error {
 
 // Close closes the listener if Listen as been called.
 func (s *Socket) Close() error {
-	if s.close == nil {
+	if s.listener == nil {
 		return nil
 	}
 
-	return s.hide(s.close())
+	return s.hide(s.listener.Close())
 }
 
 func (s *Socket) hide(err error) error {
