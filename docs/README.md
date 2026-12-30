@@ -60,11 +60,21 @@ shigoto:
     # It supports global/local templating variables and host/global/local envrironment variables as source.
     # (default: stdout/stderr)
     logs_file: ${LOG_FILE}
+    # Optional: roll the job's logs_file and any exec/sh redirect files by size.
+    # size is a positive number of MiB (10M = 10 MiB); rotate is the number of
+    # timestamped backups to keep, in addition to the active file.
+    logrotate:
+      size: 10M
+      rotate: 7
+      compress: true # gzip old files; defaults to false
     # Commands runs sequentially the given list of commands.
     # It supports global/local templating variables and host/global/local envrironment variables as source according the used runner.
     commands:
       - echo "shigoto ${LOG_FILE}"
 ```
+
+Without `logrotate`, file output is appended as before. Terminal output is never rotated.
+Give each rotating file a single owning job; do not share it across jobs, processes, or an external log rotator.
 
 ## 1.2. Runners
 

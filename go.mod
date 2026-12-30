@@ -3,6 +3,7 @@ module github.com/mdouchement/shigoto
 go 1.26.0
 
 require (
+	github.com/DeRuina/timberjack v1.4.11
 	github.com/Masterminds/sprig/v3 v3.3.0
 	github.com/d5/tengo/v2 v2.17.0
 	github.com/gobs/args v0.0.0-20210311043657-b8c0b223be93
@@ -35,6 +36,7 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/huandu/xstrings v1.7.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
+	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/knadh/koanf/maps v0.1.3 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

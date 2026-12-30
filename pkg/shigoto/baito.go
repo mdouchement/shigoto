@@ -22,6 +22,7 @@ type (
 		FieldVariables   map[string]string
 		FieldEnvironment map[string]string
 		FieldCommands    []runner.Runner
+		rotation         *logRotation
 	}
 
 	// A Schedule describes a job's duty cycle.
@@ -111,6 +112,12 @@ func loadBaito(konf *koanf.Koanf, name string) (*Baito, error) {
 		return nil, err
 	}
 
+	var err error
+	baito.rotation, err = loadLogRotation(konf, entrypoint+"."+name+".logrotate")
+	if err != nil {
+		return nil, err
+	}
+
 	if err := baito.loadLogsFile(konf); err != nil {
 		return nil, err
 	}
@@ -188,7 +195,7 @@ func (b *Baito) loadLogsFile(konf *koanf.Koanf) (err error) {
 		return err
 	}
 
-	b.FieldLogsFile, err = os.OpenFile(logfile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	b.FieldLogsFile, err = b.OpenLogFile(logfile)
 	if err != nil {
 		return fmt.Errorf("could not create logs redirection file: %w", err)
 	}

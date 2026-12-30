@@ -7,6 +7,8 @@ import (
 	osexec "os/exec"
 	"time"
 
+	projectio "github.com/mdouchement/shigoto/pkg/io"
+
 	"github.com/gobs/args"
 )
 
@@ -15,7 +17,7 @@ type exec struct {
 
 	cmd      string
 	exec     *osexec.Cmd
-	redirect *os.File
+	redirect projectio.WriteSyncer
 }
 
 func (r *exec) Run() {
@@ -131,7 +133,7 @@ func init() {
 				return nil, fmt.Errorf("taskfile: exec: could not expand logs redirection file path: %w", err)
 			}
 
-			f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			f, err := openRedirect(ctx, path)
 			if err != nil {
 				return nil, fmt.Errorf("taskfile: exec: could not create logs redirection file: %w", err)
 			}
