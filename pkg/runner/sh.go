@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	projectio "github.com/mdouchement/shigoto/pkg/io"
+
 	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/interp"
 	"mvdan.cc/sh/v3/syntax"
@@ -19,7 +21,7 @@ type sh struct {
 
 	script   string
 	file     *syntax.File
-	redirect *os.File
+	redirect projectio.WriteSyncer
 }
 
 func (r *sh) Run() {
@@ -130,7 +132,7 @@ func init() {
 			}
 			path = executor.ctx.ExpandAll(path)
 
-			f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			f, err := openRedirect(ctx, path)
 			if err != nil {
 				return nil, fmt.Errorf("could not create logs redirection file: %w", err)
 			}

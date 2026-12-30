@@ -2,6 +2,7 @@ package runner
 
 import (
 	"errors"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -42,6 +43,16 @@ var (
 	runners factory
 	once    sync.Once
 )
+
+// Keep rotation optional so existing custom Context implementations keep working.
+func openRedirect(ctx Context, path string) (io.WriteSyncer, error) {
+	if c, ok := ctx.(interface {
+		OpenLogFile(string) (io.WriteSyncer, error)
+	}); ok {
+		return c.OpenLogFile(path)
+	}
+	return os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+}
 
 // GenerateID creates a new ID.
 func GenerateID() string {
